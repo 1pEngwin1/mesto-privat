@@ -16,6 +16,7 @@ export function createCardElement(cardData, { userId, onLike, onDelete, onImageC
   const isOwner = Boolean(userId && cardData.owner?._id === userId);
 
   cardElement.dataset.cardId = cardData._id;
+  cardElement._cardData = cardData;
   image.src = cardData.link;
   image.alt = cardData.name ? `Фотография: ${cardData.name}` : 'Фотография места';
   image.addEventListener('error', () => {
@@ -32,18 +33,19 @@ export function createCardElement(cardData, { userId, onLike, onDelete, onImageC
   if (!isOwner) {
     deleteButton.remove();
   } else {
-    deleteButton.addEventListener('click', () => onDelete(cardData));
+    deleteButton.addEventListener('click', () => onDelete(cardElement._cardData));
   }
 
-  likeButton.addEventListener('click', () => onLike(cardData, cardElement));
-  image.addEventListener('click', () => onImageClick(cardData));
-  infoButton.addEventListener('click', () => onInfoClick(cardData));
+  likeButton.addEventListener('click', () => onLike(cardElement._cardData, cardElement));
+  image.addEventListener('click', () => onImageClick(cardElement._cardData));
+  infoButton.addEventListener('click', () => onInfoClick(cardElement._cardData));
 
   return cardElement;
 }
 
 export function updateCardLikeState(cardElement, cardData, userId) {
   if (!cardElement) return;
+  cardElement._cardData = cardData;
 
   const likes = Array.isArray(cardData.likes) ? cardData.likes : [];
   const isLiked = likes.some((like) => like._id === userId);
