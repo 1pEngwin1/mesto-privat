@@ -5,7 +5,7 @@ import churchCropImage from '../images/caucasus-crop.jpg';
 import { api, isApiConfigured } from './components/api.js';
 import { createCardElement, updateCardLikeState } from './components/card.js';
 import { closeModal, initModalListeners, openModal } from './components/modal.js';
-import { enableValidation, refreshSubmitButton, resetFormState, setFormValues, validateForm } from './components/validation.js';
+import { clearValidation, enableValidation } from './components/validation.js';
 
 const byId = (id) => document.getElementById(id);
 
@@ -29,7 +29,17 @@ const refs = {
   deleteConfirmButton: byId('delete-confirm-button'),
   toast: byId('toast'),
 };
-enableValidation();
+const validationSettings = {
+  formSelector: '.form',
+  inputSelector: '.form__input',
+  submitButtonSelector: 'button[type="submit"]',
+  fieldSelector: '.form__field',
+  errorSelector: '.form__error',
+  inputErrorClass: 'form__input_type_error',
+  errorVisibleClass: 'form__error_visible',
+  inactiveButtonClass: 'form__submit_disabled',
+};
+enableValidation(validationSettings);
 initModalListeners();
 
 const demoUser = {
@@ -241,6 +251,26 @@ function openDeleteConfirmation(card) {
   openModal(refs.deletePopup);
 }
 
+function getFormSnapshot(form) {
+  const inputs = [...form.querySelectorAll(validationSettings.inputSelector)];
+  return JSON.stringify(inputs.map((input) => [input.name, input.value.trim()]));
+}
+
+function refreshSubmitButtonState(form) {
+  const button = form.querySelector(validationSettings.submitButtonSelector);
+  if (!button) return;
+  const unchanged = form.dataset.requireChange === 'true'
+    && form.dataset.initialValues === getFormSnapshot(form);
+  const disabled = !form.checkValidity() || unchanged;
+  button.disabled = disabled;
+  button.classList.toggle(validationSettings.inactiveButtonClass, disabled);
+}
+
+function clearAndResetForm(form) {
+  form.reset();
+  clearValidation(form, validationSettings);
+}
+
 async function runWithButtonState(button, loadingText, action) {
   const originalText = button.textContent;
   button.textContent = loadingText;
@@ -252,7 +282,7 @@ async function runWithButtonState(button, loadingText, action) {
   } finally {
     button.textContent = originalText;
     if (button.form) {
-      refreshSubmitButton(button.form);
+      refreshSubmitButtonState(button.form);
     } else {
       button.disabled = false;
     }
@@ -263,7 +293,8 @@ function attachForm(formId, loadingText, action) {
   const form = byId(formId);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (!validateForm(form)) return;
+    if (!form.checkValidity()) return;
+    if (form.dataset.requireChange === 'true' && form.dataset.initialValues === getFormSnapshot(form)) return;
     const button = form.querySelector('[type="submit"]');
     void runWithButtonState(button, loadingText, () => action(new FormData(form), form));
   });
@@ -275,7 +306,7 @@ attachForm('profile-form', 'Сохранение...', async (formData, form) => 
     about: String(formData.get('about')).trim(),
   });
   updateProfileView(updatedUser);
-  resetFormState(form);
+  clearAndResetForm(form);
   closeModal(byId('profile-popup'));
   showToast('Профиль обновлён.');
 });
@@ -283,7 +314,7 @@ attachForm('profile-form', 'Сохранение...', async (formData, form) => 
 attachForm('avatar-form', 'Сохранение...', async (formData, form) => {
   const updatedUser = await api.updateAvatar(String(formData.get('avatar')).trim());
   updateProfileView(updatedUser);
-  resetFormState(form);
+  clearAndResetForm(form);
   closeModal(byId('avatar-popup'));
   showToast('Аватар обновлён.');
 });
@@ -295,7 +326,7 @@ attachForm('card-form', 'Создание...', async (formData, form) => {
   });
   cards.unshift(newCard);
   renderCards();
-  resetFormState(form);
+  clearAndResetForm(form);
   closeModal(byId('card-popup'));
   showToast('Карточка создана.');
 });
@@ -315,14 +346,21 @@ refs.deleteConfirmButton.addEventListener('click', () => {
 byId('stats-trigger').addEventListener('click', () => { void handleStatsClick(); });
 byId('profile-edit-button').addEventListener('click', () => {
   const form = byId('profile-form');
-  setFormValues(form, {
-    name: currentUser?.name || '',
-    about: currentUser?.about || '',
-  }, { requireChange: true });
+  form.elements.namedItem('name').value = currentUser?.name || '';
+  form.elements.namedItem('about').value = currentUser?.about || '';
+  clearValidation(form, validationSettings);
   openModal(byId('profile-popup'));
 });
-byId('avatar-edit-button').addEventListener('click', () => openModal(byId('avatar-popup')));
-byId('add-card-button').addEventListener('click', () => openModal(byId('card-popup')));
+byId('avatar-edit-button').addEventListener('click', () => {
+  const form = byId('avatar-form');
+  clearAndResetForm(form);
+  openModal(byId('avatar-popup'));
+});
+byId('add-card-button').addEventListener('click', () => {
+  const form = byId('card-form');
+  clearAndResetForm(form);
+  openModal(byId('card-popup'));
+});
 
 
 async function initialize() {

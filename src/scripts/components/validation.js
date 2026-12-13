@@ -1,40 +1,37 @@
 const PROFILE_NAME_PATTERN = /^[A-Za-zА-Яа-яЁё -]+$/u;
 const PROFILE_NAME_CHARACTER = /^[A-Za-zА-Яа-яЁё -]$/u;
-const INVALID_PROFILE_NAME_CHARACTERS = /[^A-Za-zА-Яа-яЁё -]/gu;
 
-function getInputs(form) {
-  return [...form.querySelectorAll('.form__input')];
+function getInputs(form, settings) {
+  return [...form.querySelectorAll(settings.inputSelector)];
 }
 
-function getSnapshot(form) {
-  return JSON.stringify(getInputs(form).map((input) => [input.name, input.value.trim()]));
+function getFormSnapshot(form, settings) {
+  return JSON.stringify(getInputs(form, settings).map((input) => [input.name, input.value.trim()]));
 }
 
-function hasFormChanged(form) {
-  if (form.dataset.requireChange !== 'true') return true;
-  return form.dataset.initialValues !== getSnapshot(form);
+function getErrorElement(input, settings) {
+  return input.closest(settings.fieldSelector)?.querySelector(settings.errorSelector) || null;
 }
 
 function getInputError(input) {
   const value = input.value.trim();
   if (input.required && !value) return 'Заполните это поле.';
-  if (!value) return '';
 
-  const minLength = Number(input.minLength);
-  if (minLength > 0 && value.length < minLength) {
-    return `Введите не менее ${minLength} символов.`;
+  const minLength = Number(input.getAttribute('minlength')) || 0;
+  if (value && minLength && value.length < minLength) {
+    return 'Введите не менее ' + minLength + ' символов.';
   }
 
-  const maxLength = Number(input.maxLength);
-  if (maxLength >= 0 && value.length > maxLength) {
-    return `Введите не более ${maxLength} символов.`;
+  const maxLength = Number(input.getAttribute('maxlength')) || 0;
+  if (value && maxLength && value.length > maxLength) {
+    return 'Введите не более ' + maxLength + ' символов.';
   }
 
-  if (input.dataset.validation === 'profile-name' && !PROFILE_NAME_PATTERN.test(value)) {
-    return 'Имя может содержать только латинские и русские буквы, пробел и дефис.';
+  if (value && ['profile-name', 'card-name'].includes(input.dataset.validation) && !PROFILE_NAME_PATTERN.test(value)) {
+    return 'Используйте только латинские или кириллические буквы, дефис и пробел.';
   }
 
-  if (input.type === 'url') {
+  if (value && input.type === 'url') {
     try {
       const url = new URL(value);
       if (!['http:', 'https:'].includes(url.protocol) || !url.hostname) {
@@ -45,133 +42,122 @@ function getInputError(input) {
     }
   }
 
+  if (input.validity.typeMismatch || input.validity.patternMismatch) {
+    return input.validationMessage || 'Проверьте правильность заполнения поля.';
+  }
+
   return '';
 }
 
-function updateInputState(input, showError) {
+function showInputError(input, message, settings) {
+  input.classList.add(settings.inputErrorClass);
+  input.setAttribute('aria-invalid', 'true');
+  const errorElement = getErrorElement(input, settings);
+  if (errorElement) {
+    errorElement.textContent = message;
+    errorElement.classList.add(settings.errorVisibleClass);
+  }
+}
+
+function hideInputError(input, settings) {
+  input.classList.remove(settings.inputErrorClass);
+  input.setAttribute('aria-invalid', 'false');
+  const errorElement = getErrorElement(input, settings);
+  if (errorElement) {
+    errorElement.textContent = '';
+    errorElement.classList.remove(settings.errorVisibleClass);
+  }
+}
+
+function checkInputValidity(input, settings, showError) {
   const message = getInputError(input);
   input.setCustomValidity(message);
-  input.setAttribute('aria-invalid', String(Boolean(message)));
-
-  const errorElement = input.getAttribute('aria-describedby')
-    ? document.getElementById(input.getAttribute('aria-describedby'))
-    : null;
-  if (errorElement) errorElement.textContent = showError ? message : '';
-
+  if (message && showError) {
+    showInputError(input, message, settings);
+  } else {
+    hideInputError(input, settings);
+  }
   return !message;
 }
 
-function updateFormState(form, showAllErrors = false) {
-  const inputs = getInputs(form);
-  const isValid = inputs.every((input) => updateInputState(
+function hasInvalidInput(form, settings, showAllErrors = false) {
+  return getInputs(form, settings).some((input) => !checkInputValidity(
     input,
+    settings,
     showAllErrors || input.dataset.touched === 'true',
   ));
-  const submitButton = form.querySelector('button[type="submit"]');
-  const isDisabled = !isValid || !hasFormChanged(form);
-
-  if (submitButton) {
-    submitButton.disabled = isDisabled;
-    submitButton.classList.toggle('form__submit_disabled', isDisabled);
-  }
-
-  return isValid && hasFormChanged(form);
 }
 
-function sanitizeProfileName(input) {
-  const value = input.value;
-  const caretPosition = input.selectionStart ?? value.length;
-  const prefix = value.slice(0, caretPosition);
-  const sanitized = value.replace(INVALID_PROFILE_NAME_CHARACTERS, '');
+function hasFormChanged(form, settings) {
+  if (form.dataset.requireChange !== 'true') return true;
+  return form.dataset.initialValues !== getFormSnapshot(form, settings);
+}
 
-  if (sanitized === value) return;
+function toggleButtonState(form, settings, showAllErrors = false) {
+  const inputsAreValid = !hasInvalidInput(form, settings, showAllErrors);
+  const isUnchanged = !hasFormChanged(form, settings);
+  const button = form.querySelector(settings.submitButtonSelector);
+  const isDisabled = !inputsAreValid || isUnchanged;
 
-  input.value = sanitized;
-  const nextCaretPosition = prefix.replace(INVALID_PROFILE_NAME_CHARACTERS, '').length;
-  input.setSelectionRange(nextCaretPosition, nextCaretPosition);
+  if (button) {
+    button.disabled = isDisabled;
+    button.classList.toggle(settings.inactiveButtonClass, isDisabled);
+  }
+
+  return !isDisabled;
+}
+
+function isNameInput(input) {
+  return ['profile-name', 'card-name'].includes(input.dataset.validation);
 }
 
 function blockInvalidNameInsertion(input, event) {
-  if (input.dataset.validation !== 'profile-name') return;
+  if (!isNameInput(input)) return;
   if (!event.inputType?.startsWith('insert') || !event.data) return;
-
-  if ([...event.data].some((character) => !PROFILE_NAME_CHARACTER.test(character))) {
-    event.preventDefault();
-  }
+  if ([...event.data].some((character) => !PROFILE_NAME_CHARACTER.test(character))) event.preventDefault();
 }
 
 function blockInvalidNamePaste(input, event) {
-  if (input.dataset.validation !== 'profile-name') return;
+  if (!isNameInput(input)) return;
   const pastedText = event.clipboardData?.getData('text');
   if (pastedText && [...pastedText].some((character) => !PROFILE_NAME_CHARACTER.test(character))) {
     event.preventDefault();
   }
 }
 
-export function refreshSubmitButton(form) {
+export function clearValidation(form, settings) {
   if (!form) return;
-  updateFormState(form);
-}
-
-export function validateForm(form) {
-  if (!form) return false;
-  getInputs(form).forEach((input) => { input.dataset.touched = 'true'; });
-  return updateFormState(form, true);
-}
-
-export function setFormValues(form, values, { requireChange = false } = {}) {
-  if (!form) return;
-
-  Object.entries(values).forEach(([name, value]) => {
-    const input = getInputs(form).find((item) => item.name === name);
-    if (input) input.value = value ?? '';
-  });
-
-  getInputs(form).forEach((input) => {
+  getInputs(form, settings).forEach((input) => {
     input.dataset.touched = 'false';
     input.setCustomValidity('');
+    hideInputError(input, settings);
   });
-  form.dataset.requireChange = String(requireChange);
-  form.dataset.initialValues = getSnapshot(form);
-  updateFormState(form);
+  form.dataset.initialValues = getFormSnapshot(form, settings);
+  toggleButtonState(form, settings);
 }
 
-export function resetFormState(form) {
-  if (!form) return;
-  form.reset();
-  getInputs(form).forEach((input) => {
-    input.dataset.touched = 'false';
-    input.setCustomValidity('');
-  });
-  form.dataset.requireChange = String(form.id === 'profile-form');
-  form.dataset.initialValues = getSnapshot(form);
-  updateFormState(form);
-}
+export function enableValidation(settings) {
+  document.querySelectorAll(settings.formSelector).forEach((form) => {
+    form.dataset.initialValues = getFormSnapshot(form, settings);
 
-export function enableValidation() {
-  document.querySelectorAll('.form').forEach((form) => {
-    form.dataset.requireChange = String(form.id === 'profile-form');
-    form.dataset.initialValues = getSnapshot(form);
-
-    getInputs(form).forEach((input) => {
+    getInputs(form, settings).forEach((input) => {
       input.dataset.touched = 'false';
       input.addEventListener('beforeinput', (event) => blockInvalidNameInsertion(input, event));
       input.addEventListener('paste', (event) => blockInvalidNamePaste(input, event));
       input.addEventListener('input', () => {
-        if (input.dataset.validation === 'profile-name') sanitizeProfileName(input);
         input.dataset.touched = 'true';
-        updateFormState(form);
+        toggleButtonState(form, settings);
       });
       input.addEventListener('blur', () => {
         input.dataset.touched = 'true';
-        updateFormState(form);
+        toggleButtonState(form, settings);
       });
     });
 
     form.addEventListener('submit', (event) => {
-      if (!validateForm(form)) event.preventDefault();
+      if (!toggleButtonState(form, settings, true)) event.preventDefault();
     });
 
-    updateFormState(form);
+    toggleButtonState(form, settings);
   });
 }

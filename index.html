@@ -23,19 +23,19 @@
 
         <section class="profile" aria-label="Профиль пользователя">
           <div class="profile__avatar-wrap">
-            <img class="profile__avatar" id="profile-avatar" src="./src/images/avatar-cousteau.jpg" alt="Аватар пользователя" />
+            <img class="profile__avatar" id="profile-avatar" alt="Аватар пользователя" />
             <button class="profile__avatar-edit" id="avatar-edit-button" type="button" aria-label="Изменить аватар">
               <span aria-hidden="true">✎</span>
             </button>
           </div>
           <div class="profile__details">
             <div class="profile__title-row">
-              <h1 class="profile__name" id="profile-name">Жак-Ив Кусто</h1>
+              <h1 class="profile__name" id="profile-name"></h1>
               <button class="icon-button profile__edit" id="profile-edit-button" type="button" aria-label="Редактировать профиль">
                 <img src="./src/images/edit-button.svg" alt="" />
               </button>
             </div>
-            <p class="profile__about" id="profile-about">Исследователь океана</p>
+            <p class="profile__about" id="profile-about"></p>
           </div>
           <button class="add-button" id="add-card-button" type="button" aria-label="Добавить карточку">
             <span aria-hidden="true">+</span>
@@ -87,7 +87,7 @@
       <div class="popup__container" role="dialog" aria-modal="true" aria-labelledby="profile-popup-title">
         <button class="popup__close" type="button" data-close aria-label="Закрыть окно">×</button>
         <h2 class="popup__title" id="profile-popup-title">Редактировать профиль</h2>
-        <form class="form" id="profile-form" novalidate>
+        <form class="form" id="profile-form" data-require-change="true" novalidate>
           <div class="form__field">
             <label for="profile-name-input">Имя</label>
             <input class="form__input" id="profile-name-input" name="name" type="text" minlength="2" maxlength="40" pattern="[A-Za-zА-Яа-яЁё -]+" data-validation="profile-name" aria-describedby="profile-name-error" required autocomplete="name" />
@@ -125,7 +125,7 @@
         <form class="form" id="card-form" novalidate>
           <div class="form__field">
             <label for="card-name-input">Название</label>
-            <input class="form__input" id="card-name-input" name="name" type="text" minlength="2" maxlength="30" aria-describedby="card-name-error" required />
+            <input class="form__input" id="card-name-input" name="name" type="text" minlength="2" maxlength="30" pattern="[A-Za-zА-Яа-яЁё -]+" data-validation="card-name" aria-describedby="card-name-error" required />
             <span class="form__error" id="card-name-error" aria-live="polite"></span>
           </div>
           <div class="form__field">
