@@ -22,13 +22,11 @@ function hideInputError(input, settings) {
   }
 }
 
-function checkInputValidity(input, settings) {
+function updatePatternError(input) {
   input.setCustomValidity('');
   if (input.validity.patternMismatch) {
     input.setCustomValidity(input.dataset.errorMessage || 'Проверьте формат поля.');
   }
-
-  return input.validity.valid;
 }
 
 function toggleButtonState(form, settings) {
@@ -38,7 +36,7 @@ function toggleButtonState(form, settings) {
     && inputs.every((input) => input.value === input.defaultValue);
   if (!button) return;
   button.disabled = form.dataset.loading === 'true'
-    || inputs.some((input) => !checkInputValidity(input, settings)) || unchanged;
+    || inputs.some((input) => !input.validity.valid) || unchanged;
   button.classList.toggle(settings.inactiveButtonClass, button.disabled);
 }
 
@@ -67,7 +65,8 @@ export function enableValidation(settings) {
   document.querySelectorAll(settings.formSelector).forEach((form) => {
     form.querySelectorAll(settings.inputSelector).forEach((input) => {
       input.addEventListener('input', () => {
-        if (checkInputValidity(input, settings)) hideInputError(input, settings);
+        updatePatternError(input);
+        if (input.validity.valid) hideInputError(input, settings);
         else showInputError(input, settings);
         toggleButtonState(form, settings);
       });

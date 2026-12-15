@@ -13,12 +13,15 @@ import {
 const byId = (id) => document.getElementById(id);
 const refs = {
   cardsList: byId('cards-list'),
+  statRowTemplate: byId('stat-row-template'),
+  statChipTemplate: byId('stat-chip-template'),
   emptyState: byId('empty-state'),
   demoBanner: byId('demo-banner'),
   avatar: byId('profile-avatar'),
   profileName: byId('profile-name'),
   profileAbout: byId('profile-about'),
   statsPopup: byId('stats-popup'),
+  statsTrigger: byId('stats-trigger'),
   statsList: byId('stats-list'),
   popularCards: byId('popular-cards-list'),
   cardInfoPopup: byId('card-info-popup'),
@@ -29,6 +32,15 @@ const refs = {
   popupImageCaption: byId('popup-image-caption'),
   deletePopup: byId('delete-popup'),
   deleteConfirmButton: byId('delete-confirm-button'),
+  profilePopup: byId('profile-popup'),
+  avatarPopup: byId('avatar-popup'),
+  cardPopup: byId('card-popup'),
+  profileForm: byId('profile-form'),
+  avatarForm: byId('avatar-form'),
+  cardForm: byId('card-form'),
+  profileEditButton: byId('profile-edit-button'),
+  avatarEditButton: byId('avatar-edit-button'),
+  addCardButton: byId('add-card-button'),
   toast: byId('toast'),
 };
 const validationSettings = {
@@ -83,14 +95,14 @@ function renderCards(cards) {
 }
 
 function appendStatRow(label, value) {
-  const row = byId('stat-row-template').content.firstElementChild.cloneNode(true);
+  const row = refs.statRowTemplate.content.firstElementChild.cloneNode(true);
   row.querySelector('.stat-row__label').textContent = label;
   row.querySelector('.stat-row__value').textContent = String(value);
   return row;
 }
 
 function appendChip(list, text) {
-  const chip = byId('stat-chip-template').content.firstElementChild.cloneNode(true);
+  const chip = refs.statChipTemplate.content.firstElementChild.cloneNode(true);
   chip.textContent = text;
   list.append(chip);
 }
@@ -107,10 +119,9 @@ function renderStatistics(cards) {
   let totalLikes = 0;
   cards.forEach((card) => {
     if (card.owner?._id) owners.add(card.owner._id);
-    const likes = Array.isArray(card.likes) ? card.likes : [];
+    const likes = card.likes;
     totalLikes += likes.length;
     likes.forEach((person) => {
-      if (!person._id) return;
       const entry = likers.get(person._id) || { name: person.name, count: 0 };
       entry.count += 1;
       likers.set(person._id, entry);
@@ -140,7 +151,7 @@ async function handleStatsClick() {
 }
 
 function openCardInfo(card) {
-  const likes = Array.isArray(card.likes) ? card.likes : [];
+  const likes = card.likes;
   const rows = [
     ['Описание:', card.name || 'Без названия'],
     ['Дата создания:', formatDate(card.createdAt)],
@@ -167,9 +178,10 @@ async function handleLike(card, element) {
   button.disabled = true;
   try {
     const updatedCard = await api.changeLikeCardStatus(card._id, wasLiked);
-    element.replaceWith(makeCard(updatedCard));
+    return updatedCard;
   } catch (error) {
     showToast(`Не удалось обновить лайк: ${error.message}`);
+  } finally {
     button.disabled = false;
   }
 }
@@ -182,8 +194,8 @@ function openDeleteConfirmation(card, element) {
 async function runWithButtonState(button, loadingText, action) {
   const originalText = button.textContent;
   button.textContent = loadingText;
-  button.disabled = true;
   if (button.form) setSubmitLoading(button.form, true, validationSettings);
+  else button.disabled = true;
   try {
     await action();
   } catch (error) {
@@ -195,8 +207,7 @@ async function runWithButtonState(button, loadingText, action) {
   }
 }
 
-function attachForm(formId, loadingText, action) {
-  const form = byId(formId);
+function attachForm(form, loadingText, action) {
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const button = form.querySelector('[type="submit"]');
@@ -207,35 +218,35 @@ function attachForm(formId, loadingText, action) {
 function finishForm(form, popup, message) {
   form.reset();
   clearValidation(form, validationSettings);
-  closeModal(byId(popup));
+  closeModal(popup);
   showToast(message);
 }
 
-attachForm('profile-form', 'Сохранение...', async (formData, form) => {
+attachForm(refs.profileForm, 'Сохранение...', async (formData, form) => {
   const updatedUser = await api.updateProfile({
     name: String(formData.get('name')).trim(),
     about: String(formData.get('about')).trim(),
   });
   updateProfileView(updatedUser);
   setValidationInputValues(form, updatedUser, validationSettings);
-  closeModal(byId('profile-popup'));
+  closeModal(refs.profilePopup);
   showToast('Профиль обновлён.');
 });
 
-attachForm('avatar-form', 'Сохранение...', async (formData, form) => {
+attachForm(refs.avatarForm, 'Сохранение...', async (formData, form) => {
   const updatedUser = await api.updateAvatar(String(formData.get('avatar')).trim());
   updateProfileView(updatedUser);
-  finishForm(form, 'avatar-popup', 'Аватар обновлён.');
+  finishForm(form, refs.avatarPopup, 'Аватар обновлён.');
 });
 
-attachForm('card-form', 'Создание...', async (formData, form) => {
+attachForm(refs.cardForm, 'Создание...', async (formData, form) => {
   const card = await api.addCard({
     name: String(formData.get('name')).trim(),
     link: String(formData.get('link')).trim(),
   });
   refs.cardsList.prepend(makeCard(card));
   updateEmptyState();
-  finishForm(form, 'card-popup', 'Карточка создана.');
+  finishForm(form, refs.cardPopup, 'Карточка создана.');
 });
 
 refs.deleteConfirmButton.addEventListener('click', () => {
@@ -251,23 +262,23 @@ refs.deleteConfirmButton.addEventListener('click', () => {
   });
 });
 
-byId('stats-trigger').addEventListener('click', () => { void handleStatsClick(); });
-byId('profile-edit-button').addEventListener('click', () => {
-  const form = byId('profile-form');
+refs.statsTrigger.addEventListener('click', () => { void handleStatsClick(); });
+refs.profileEditButton.addEventListener('click', () => {
+  const form = refs.profileForm;
   setValidationInputValues(form, currentUser || {}, validationSettings);
-  openModal(byId('profile-popup'));
+  openModal(refs.profilePopup);
 });
-byId('avatar-edit-button').addEventListener('click', () => {
-  const form = byId('avatar-form');
+refs.avatarEditButton.addEventListener('click', () => {
+  const form = refs.avatarForm;
   form.reset();
   clearValidation(form, validationSettings);
-  openModal(byId('avatar-popup'));
+  openModal(refs.avatarPopup);
 });
-byId('add-card-button').addEventListener('click', () => {
-  const form = byId('card-form');
+refs.addCardButton.addEventListener('click', () => {
+  const form = refs.cardForm;
   form.reset();
   clearValidation(form, validationSettings);
-  openModal(byId('card-popup'));
+  openModal(refs.cardPopup);
 });
 
 async function initialize() {

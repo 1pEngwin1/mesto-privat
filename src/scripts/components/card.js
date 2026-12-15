@@ -1,37 +1,50 @@
+const cardTemplate = document.querySelector('#card-template');
+
+export function updateCardLikeState(cardElement, cardData, userId) {
+  const button = cardElement.querySelector('.card__like-button');
+  const count = button.querySelector('.card__like-count');
+  const isLiked = cardData.likes.some((like) => like._id === userId);
+
+  count.textContent = String(cardData.likes.length);
+  button.setAttribute('aria-pressed', String(isLiked));
+  button.setAttribute('aria-label', isLiked ? 'Убрать лайк' : 'Поставить лайк');
+  button.classList.toggle('card__like-button_is-active', isLiked);
+}
+
 export function createCardElement(cardData, { userId, onLike, onDelete, onImageClick, onInfoClick }) {
-  const template = document.querySelector('#card-template');
-  const cardElement = template.content.firstElementChild.cloneNode(true);
+  const cardElement = cardTemplate.content.firstElementChild.cloneNode(true);
   const image = cardElement.querySelector('.card__image');
   const title = cardElement.querySelector('.card__title');
   const likeButton = cardElement.querySelector('.card__like-button');
   const deleteButton = cardElement.querySelector('.card__delete-button');
   const infoButton = cardElement.querySelector('.card__info-button');
-  const likes = Array.isArray(cardData.likes) ? cardData.likes : [];
-  const isLiked = likes.some((like) => like._id === userId);
-  const isOwner = Boolean(userId && cardData.owner?._id === userId);
+  let currentCard = cardData;
 
-  image.src = cardData.link;
-  image.alt = cardData.name ? `Фотография: ${cardData.name}` : 'Фотография места';
+  image.alt = cardData.name;
   image.addEventListener('error', () => {
     image.classList.add('card__image_is-broken');
     image.alt = 'Изображение не загрузилось';
   }, { once: true });
+  image.src = cardData.link;
 
-  title.textContent = cardData.name || 'Без названия';
-  likeButton.querySelector('.card__like-count').textContent = String(likes.length);
-  likeButton.setAttribute('aria-pressed', String(isLiked));
-  likeButton.setAttribute('aria-label', isLiked ? 'Убрать лайк' : 'Поставить лайк');
-  likeButton.classList.toggle('card__like-button_is-active', isLiked);
+  title.textContent = cardData.name;
+  updateCardLikeState(cardElement, cardData, userId);
 
-  if (!isOwner) {
+  if (cardData.owner._id !== userId) {
     deleteButton.remove();
   } else {
-    deleteButton.addEventListener('click', () => onDelete(cardData, cardElement));
+    deleteButton.addEventListener('click', () => onDelete(currentCard, cardElement));
   }
 
-  likeButton.addEventListener('click', () => onLike(cardData, cardElement));
-  image.addEventListener('click', () => onImageClick(cardData));
-  infoButton.addEventListener('click', () => onInfoClick(cardData));
+  likeButton.addEventListener('click', async () => {
+    const updatedCard = await onLike(currentCard, cardElement);
+    if (updatedCard) {
+      currentCard = updatedCard;
+      updateCardLikeState(cardElement, currentCard, userId);
+    }
+  });
+  image.addEventListener('click', () => onImageClick(currentCard));
+  infoButton.addEventListener('click', () => onInfoClick(currentCard));
 
   return cardElement;
 }
