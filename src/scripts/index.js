@@ -1,14 +1,16 @@
 import '../styles.css';
 import avatarImage from '../images/avatar-cousteau.jpg';
-import churchImage from '../images/caucasus-church.jpg';
-import churchCropImage from '../images/caucasus-crop.jpg';
 import { api, isApiConfigured } from './components/api.js';
-import { createCardElement, updateCardLikeState } from './components/card.js';
+import { createCardElement } from './components/card.js';
 import { closeModal, initModalListeners, openModal } from './components/modal.js';
-import { clearValidation, enableValidation } from './components/validation.js';
+import {
+  clearValidation,
+  enableValidation,
+  setSubmitLoading,
+  setValidationInputValues,
+} from './components/validation.js';
 
 const byId = (id) => document.getElementById(id);
-
 const refs = {
   cardsList: byId('cards-list'),
   emptyState: byId('empty-state'),
@@ -42,49 +44,8 @@ const validationSettings = {
 enableValidation(validationSettings);
 initModalListeners();
 
-const demoUser = {
-  _id: 'demo-owner',
-  name: 'Жак-Ив Кусто',
-  about: 'Исследователь океана',
-  avatar: avatarImage,
-};
-
-const demoLikers = [
-  { _id: 'demo-liker-1', name: 'Юрий' },
-  { _id: 'demo-liker-2', name: 'Дмитрий' },
-  { _id: 'demo-liker-3', name: 'Екатерина' },
-];
-
-const demoCards = [
-  {
-    _id: 'demo-card-1', name: 'Карачаевск', link: churchImage,
-    owner: demoUser, likes: [demoLikers[0], demoLikers[1]], createdAt: '2025-05-25T10:00:00.000Z',
-  },
-  {
-    _id: 'demo-card-2', name: 'Гора Эльбрус', link: churchCropImage,
-    owner: { _id: 'demo-owner-2', name: 'Юрий' }, likes: [demoLikers[0]], createdAt: '2025-05-24T10:00:00.000Z',
-  },
-  {
-    _id: 'demo-card-3', name: 'Домбай', link: churchImage,
-    owner: demoUser, likes: [demoLikers[0], demoLikers[1], demoLikers[2]], createdAt: '2025-05-23T10:00:00.000Z',
-  },
-  {
-    _id: 'demo-card-4', name: 'Кисловодск', link: churchCropImage,
-    owner: { _id: 'demo-owner-3', name: 'Дмитрий' }, likes: [demoLikers[1]], createdAt: '2025-05-22T10:00:00.000Z',
-  },
-  {
-    _id: 'demo-card-5', name: 'Чегемские водопады', link: churchImage,
-    owner: demoUser, likes: [demoLikers[0], demoLikers[2]], createdAt: '2025-05-21T10:00:00.000Z',
-  },
-  {
-    _id: 'demo-card-6', name: 'Софийские озёра', link: churchCropImage,
-    owner: { _id: 'demo-owner-2', name: 'Юрий' }, likes: [], createdAt: '2025-05-20T10:00:00.000Z',
-  },
-];
-
 let currentUser = null;
-let cards = [];
-let pendingDeleteCard = null;
+let pendingDelete = null;
 let toastTimer = null;
 
 function showToast(message) {
@@ -95,39 +56,41 @@ function showToast(message) {
 }
 
 function updateProfileView(user) {
-  currentUser = { ...currentUser, ...user };
-  refs.profileName.textContent = currentUser.name || 'Имя пользователя';
-  refs.profileAbout.textContent = currentUser.about || '';
-  refs.avatar.src = currentUser.avatar || avatarImage;
-  refs.avatar.alt = `Аватар: ${currentUser.name || 'пользователь'}`;
+  currentUser = user;
+  refs.profileName.textContent = user.name || 'Имя пользователя';
+  refs.profileAbout.textContent = user.about || '';
+  refs.avatar.src = user.avatar || avatarImage;
+  refs.avatar.alt = `Аватар: ${user.name || 'пользователь'}`;
 }
 
-function renderCards() {
-  refs.cardsList.replaceChildren();
-  cards.forEach((card) => {
-    const element = createCardElement(card, {
-      userId: currentUser?._id,
-      onLike: handleLike,
-      onDelete: openDeleteConfirmation,
-      onImageClick: openImagePreview,
-      onInfoClick: openCardInfo,
-    });
-    refs.cardsList.append(element);
+function updateEmptyState() {
+  refs.emptyState.hidden = refs.cardsList.childElementCount > 0;
+}
+
+function makeCard(card) {
+  return createCardElement(card, {
+    userId: currentUser?._id,
+    onLike: handleLike,
+    onDelete: openDeleteConfirmation,
+    onImageClick: openImagePreview,
+    onInfoClick: openCardInfo,
   });
-  refs.emptyState.hidden = cards.length > 0;
+}
+
+function renderCards(cards) {
+  refs.cardsList.replaceChildren(...cards.map(makeCard));
+  updateEmptyState();
 }
 
 function appendStatRow(label, value) {
-  const template = byId('stat-row-template');
-  const row = template.content.firstElementChild.cloneNode(true);
+  const row = byId('stat-row-template').content.firstElementChild.cloneNode(true);
   row.querySelector('.stat-row__label').textContent = label;
   row.querySelector('.stat-row__value').textContent = String(value);
   return row;
 }
 
 function appendChip(list, text) {
-  const template = byId('stat-chip-template');
-  const chip = template.content.firstElementChild.cloneNode(true);
+  const chip = byId('stat-chip-template').content.firstElementChild.cloneNode(true);
   chip.textContent = text;
   list.append(chip);
 }
@@ -138,70 +101,37 @@ function formatDate(value) {
   return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
-function getCardStatistics(list) {
-  const owners = new Map();
+function renderStatistics(cards) {
+  const owners = new Set();
   const likers = new Map();
   let totalLikes = 0;
-
-  list.forEach((card) => {
-    const owner = card.owner;
-    if (owner) {
-      const ownerKey = owner._id || owner.name;
-      if (ownerKey) owners.set(ownerKey, owner);
-    }
-
-    const cardLikers = Array.isArray(card.likes) ? card.likes : [];
-    totalLikes += cardLikers.length;
-
-    cardLikers.forEach((person) => {
-      const personKey = person._id || person.name;
-      if (!personKey) return;
-      if (!likers.has(personKey)) {
-        likers.set(personKey, { person, likedCards: new Set() });
-      }
-      likers.get(personKey).likedCards.add(card._id || card.name);
+  cards.forEach((card) => {
+    if (card.owner?._id) owners.add(card.owner._id);
+    const likes = Array.isArray(card.likes) ? card.likes : [];
+    totalLikes += likes.length;
+    likes.forEach((person) => {
+      if (!person._id) return;
+      const entry = likers.get(person._id) || { name: person.name, count: 0 };
+      entry.count += 1;
+      likers.set(person._id, entry);
     });
   });
-
-  const ranking = [...likers.values()].sort((a, b) => b.likedCards.size - a.likedCards.size);
-  const champion = ranking[0] || null;
-  const mostLikes = champion ? champion.likedCards.size : 0;
-  const popular = [...list]
-    .sort((a, b) => (b.likes?.length || 0) - (a.likes?.length || 0))
-    .slice(0, 3);
-
-  return {
-    totalUsers: owners.size,
-    totalLikes,
-    mostLikes,
-    champion: champion?.person?.name || 'Пока нет',
-    popular,
-  };
-}
-
-function renderStatistics(list) {
-  const stats = getCardStatistics(list);
+  const champion = [...likers.values()].sort((a, b) => b.count - a.count)[0];
   refs.statsList.replaceChildren(
-    appendStatRow('Всего пользователей:', stats.totalUsers),
-    appendStatRow('Всего лайков:', stats.totalLikes),
-    appendStatRow('Максимально лайков от одного:', stats.mostLikes),
-    appendStatRow('Чемпион лайков:', stats.champion),
+    appendStatRow('Всего пользователей:', owners.size),
+    appendStatRow('Всего лайков:', totalLikes),
+    appendStatRow('Максимально лайков от одного:', champion?.count || 0),
+    appendStatRow('Чемпион лайков:', champion?.name || 'Пока нет'),
   );
-
   refs.popularCards.replaceChildren();
-  if (stats.popular.length === 0) {
-    appendChip(refs.popularCards, 'Карточек пока нет');
-    return;
-  }
-  stats.popular.forEach((card) => appendChip(refs.popularCards, card.name || 'Без названия'));
+  const popular = [...cards].sort((a, b) => b.likes.length - a.likes.length).slice(0, 3);
+  if (!popular.length) appendChip(refs.popularCards, 'Карточек пока нет');
+  popular.forEach((card) => appendChip(refs.popularCards, card.name || 'Без названия'));
 }
 
 async function handleStatsClick() {
   try {
-    if (isApiConfigured) {
-      cards = await api.getCards();
-      renderCards();
-    }
+    const cards = await api.getCards();
     renderStatistics(cards);
     openModal(refs.statsPopup);
   } catch (error) {
@@ -219,7 +149,7 @@ function openCardInfo(card) {
   ];
   refs.cardInfoList.replaceChildren(...rows.map(([label, value]) => appendStatRow(label, value)));
   refs.cardLikers.replaceChildren();
-  if (likes.length === 0) appendChip(refs.cardLikers, 'Пока никто');
+  if (!likes.length) appendChip(refs.cardLikers, 'Пока никто');
   likes.forEach((person) => appendChip(refs.cardLikers, person.name || 'Пользователь'));
   openModal(refs.cardInfoPopup);
 }
@@ -231,61 +161,37 @@ function openImagePreview(card) {
   openModal(refs.imagePopup);
 }
 
-async function handleLike(card, cardElement) {
-  const button = cardElement.querySelector('.card__like-button');
-  const wasLiked = card.likes?.some((person) => person._id === currentUser?._id) || false;
+async function handleLike(card, element) {
+  const button = element.querySelector('.card__like-button');
+  const wasLiked = card.likes.some((person) => person._id === currentUser?._id);
   button.disabled = true;
   try {
     const updatedCard = await api.changeLikeCardStatus(card._id, wasLiked);
-    cards = cards.map((item) => item._id === updatedCard._id ? updatedCard : item);
-    updateCardLikeState(cardElement, updatedCard, currentUser?._id);
+    element.replaceWith(makeCard(updatedCard));
   } catch (error) {
     showToast(`Не удалось обновить лайк: ${error.message}`);
-  } finally {
     button.disabled = false;
   }
 }
 
-function openDeleteConfirmation(card) {
-  pendingDeleteCard = card;
+function openDeleteConfirmation(card, element) {
+  pendingDelete = { card, element };
   openModal(refs.deletePopup);
-}
-
-function getFormSnapshot(form) {
-  const inputs = [...form.querySelectorAll(validationSettings.inputSelector)];
-  return JSON.stringify(inputs.map((input) => [input.name, input.value.trim()]));
-}
-
-function refreshSubmitButtonState(form) {
-  const button = form.querySelector(validationSettings.submitButtonSelector);
-  if (!button) return;
-  const unchanged = form.dataset.requireChange === 'true'
-    && form.dataset.initialValues === getFormSnapshot(form);
-  const disabled = !form.checkValidity() || unchanged;
-  button.disabled = disabled;
-  button.classList.toggle(validationSettings.inactiveButtonClass, disabled);
-}
-
-function clearAndResetForm(form) {
-  form.reset();
-  clearValidation(form, validationSettings);
 }
 
 async function runWithButtonState(button, loadingText, action) {
   const originalText = button.textContent;
   button.textContent = loadingText;
   button.disabled = true;
+  if (button.form) setSubmitLoading(button.form, true, validationSettings);
   try {
     await action();
   } catch (error) {
     showToast(error.message || 'Не удалось выполнить действие. Попробуй ещё раз.');
   } finally {
     button.textContent = originalText;
-    if (button.form) {
-      refreshSubmitButtonState(button.form);
-    } else {
-      button.disabled = false;
-    }
+    if (button.form) setSubmitLoading(button.form, false, validationSettings);
+    else button.disabled = false;
   }
 }
 
@@ -293,11 +199,16 @@ function attachForm(formId, loadingText, action) {
   const form = byId(formId);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    if (!form.checkValidity()) return;
-    if (form.dataset.requireChange === 'true' && form.dataset.initialValues === getFormSnapshot(form)) return;
     const button = form.querySelector('[type="submit"]');
     void runWithButtonState(button, loadingText, () => action(new FormData(form), form));
   });
+}
+
+function finishForm(form, popup, message) {
+  form.reset();
+  clearValidation(form, validationSettings);
+  closeModal(byId(popup));
+  showToast(message);
 }
 
 attachForm('profile-form', 'Сохранение...', async (formData, form) => {
@@ -306,7 +217,7 @@ attachForm('profile-form', 'Сохранение...', async (formData, form) => 
     about: String(formData.get('about')).trim(),
   });
   updateProfileView(updatedUser);
-  clearAndResetForm(form);
+  setValidationInputValues(form, updatedUser, validationSettings);
   closeModal(byId('profile-popup'));
   showToast('Профиль обновлён.');
 });
@@ -314,30 +225,27 @@ attachForm('profile-form', 'Сохранение...', async (formData, form) => 
 attachForm('avatar-form', 'Сохранение...', async (formData, form) => {
   const updatedUser = await api.updateAvatar(String(formData.get('avatar')).trim());
   updateProfileView(updatedUser);
-  clearAndResetForm(form);
-  closeModal(byId('avatar-popup'));
-  showToast('Аватар обновлён.');
+  finishForm(form, 'avatar-popup', 'Аватар обновлён.');
 });
 
 attachForm('card-form', 'Создание...', async (formData, form) => {
-  const newCard = await api.addCard({
+  const card = await api.addCard({
     name: String(formData.get('name')).trim(),
     link: String(formData.get('link')).trim(),
   });
-  cards.unshift(newCard);
-  renderCards();
-  clearAndResetForm(form);
-  closeModal(byId('card-popup'));
-  showToast('Карточка создана.');
+  refs.cardsList.prepend(makeCard(card));
+  updateEmptyState();
+  finishForm(form, 'card-popup', 'Карточка создана.');
 });
 
 refs.deleteConfirmButton.addEventListener('click', () => {
-  if (!pendingDeleteCard) return;
+  if (!pendingDelete) return;
+  const { card, element } = pendingDelete;
   void runWithButtonState(refs.deleteConfirmButton, 'Удаление...', async () => {
-    await api.deleteCard(pendingDeleteCard._id);
-    cards = cards.filter((card) => card._id !== pendingDeleteCard._id);
-    pendingDeleteCard = null;
-    renderCards();
+    await api.deleteCard(card._id);
+    element.remove();
+    pendingDelete = null;
+    updateEmptyState();
     closeModal(refs.deletePopup);
     showToast('Карточка удалена.');
   });
@@ -346,45 +254,35 @@ refs.deleteConfirmButton.addEventListener('click', () => {
 byId('stats-trigger').addEventListener('click', () => { void handleStatsClick(); });
 byId('profile-edit-button').addEventListener('click', () => {
   const form = byId('profile-form');
-  form.elements.namedItem('name').value = currentUser?.name || '';
-  form.elements.namedItem('about').value = currentUser?.about || '';
-  clearValidation(form, validationSettings);
+  setValidationInputValues(form, currentUser || {}, validationSettings);
   openModal(byId('profile-popup'));
 });
 byId('avatar-edit-button').addEventListener('click', () => {
   const form = byId('avatar-form');
-  clearAndResetForm(form);
+  form.reset();
+  clearValidation(form, validationSettings);
   openModal(byId('avatar-popup'));
 });
 byId('add-card-button').addEventListener('click', () => {
   const form = byId('card-form');
-  clearAndResetForm(form);
+  form.reset();
+  clearValidation(form, validationSettings);
   openModal(byId('card-popup'));
 });
 
-
 async function initialize() {
   if (!isApiConfigured) {
-    currentUser = demoUser;
-    cards = demoCards;
     refs.demoBanner.hidden = false;
-    updateProfileView(demoUser);
-    renderCards();
+    updateEmptyState();
     return;
   }
-
   try {
-    const [cardData, userData] = await Promise.all([api.getCards(), api.getUserInfo()]);
-    cards = Array.isArray(cardData) ? cardData : [];
-    updateProfileView(userData);
-    renderCards();
+    const user = await api.getUserInfo();
+    updateProfileView(user);
+    renderCards(await api.getCards());
   } catch (error) {
-    refs.demoBanner.hidden = false;
-    currentUser = demoUser;
-    cards = demoCards;
-    updateProfileView(demoUser);
-    renderCards();
-    showToast(`Не удалось загрузить данные API. Показан предпросмотр: ${error.message}`);
+    updateEmptyState();
+    showToast(`Не удалось загрузить данные API: ${error.message}`);
   }
 }
 

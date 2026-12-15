@@ -18,7 +18,7 @@
 
       <main class="content">
         <div class="demo-banner" id="demo-banner" role="status" hidden>
-          Предпросмотр: добавь API-данные в <code>.env.local</code>, чтобы загружать карточки с сервера.
+          Для загрузки карточек настрой API в <code>.env.local</code>.
         </div>
 
         <section class="profile" aria-label="Профиль пользователя">
@@ -66,7 +66,7 @@
           <h2 class="card__title"></h2>
           <button class="card__like-button" type="button" aria-label="Поставить лайк" aria-pressed="false">
             <svg viewBox="0 0 22 20" aria-hidden="true" focusable="false"><path d="M20.3 1.7a5.8 5.8 0 0 0-8.2 0L11 2.8l-1.1-1.1a5.8 5.8 0 0 0-8.2 8.1L11 19l9.3-9.2a5.8 5.8 0 0 0 0-8.1Z" /></svg>
-            <span class="card__like-count">0</span>
+            <span class="card__like-count"></span>
           </button>
         </div>
       </li>
@@ -90,7 +90,7 @@
         <form class="form" id="profile-form" data-require-change="true" novalidate>
           <div class="form__field">
             <label for="profile-name-input">Имя</label>
-            <input class="form__input" id="profile-name-input" name="name" type="text" minlength="2" maxlength="40" pattern="[A-Za-zА-Яа-яЁё -]+" data-validation="profile-name" aria-describedby="profile-name-error" required autocomplete="name" />
+            <input class="form__input" id="profile-name-input" name="name" type="text" minlength="2" maxlength="40" pattern="[A-Za-zА-Яа-яЁё \-]+" data-error-message="Используйте буквы, пробел и дефис." aria-describedby="profile-name-error" required autocomplete="name" />
             <span class="form__error" id="profile-name-error" aria-live="polite"></span>
           </div>
           <div class="form__field">
@@ -125,7 +125,7 @@
         <form class="form" id="card-form" novalidate>
           <div class="form__field">
             <label for="card-name-input">Название</label>
-            <input class="form__input" id="card-name-input" name="name" type="text" minlength="2" maxlength="30" pattern="[A-Za-zА-Яа-яЁё -]+" data-validation="card-name" aria-describedby="card-name-error" required />
+            <input class="form__input" id="card-name-input" name="name" type="text" minlength="2" maxlength="30" pattern="[A-Za-zА-Яа-яЁё \-]+" data-error-message="Используйте буквы, пробел и дефис." aria-describedby="card-name-error" required />
             <span class="form__error" id="card-name-error" aria-live="polite"></span>
           </div>
           <div class="form__field">
