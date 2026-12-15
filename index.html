@@ -12,7 +12,6 @@
       <header class="header">
         <button class="logo-button" id="stats-trigger" type="button" aria-label="Открыть статистику карточек">
           <img class="logo" src="./src/images/logo.svg" alt="Mesto" />
-          <span class="logo-country">Russia</span>
         </button>
       </header>
 
@@ -55,9 +54,6 @@
       <li class="card">
         <div class="card__visual">
           <img class="card__image" alt="" />
-          <button class="card__info-button" type="button" aria-label="Информация о карточке">
-            <span aria-hidden="true">i</span>
-          </button>
           <button class="card__delete-button" type="button" aria-label="Удалить карточку">
             <img src="./src/images/trash.svg" alt="" />
           </button>
@@ -98,7 +94,7 @@
             <input class="form__input" id="profile-about-input" name="about" type="text" minlength="2" maxlength="200" aria-describedby="profile-about-error" required />
             <span class="form__error" id="profile-about-error" aria-live="polite"></span>
           </div>
-          <button class="form__submit" type="submit" disabled>Сохранить</button>
+          <button class="form__submit popup__button_disabled" type="submit" disabled>Сохранить</button>
         </form>
       </div>
     </div>
@@ -110,10 +106,10 @@
         <form class="form" id="avatar-form" novalidate>
           <div class="form__field">
             <label for="avatar-input">Ссылка на изображение</label>
-            <input class="form__input" id="avatar-input" name="avatar" type="url" placeholder="https://..." aria-describedby="avatar-error" required />
+            <input class="form__input" id="avatar-input" name="avatar" type="url" pattern="https?://.+" data-error-message="Введите ссылку с http:// или https://." placeholder="https://..." aria-describedby="avatar-error" required />
             <span class="form__error" id="avatar-error" aria-live="polite"></span>
           </div>
-          <button class="form__submit" type="submit" disabled>Сохранить</button>
+          <button class="form__submit popup__button_disabled" type="submit" disabled>Сохранить</button>
         </form>
       </div>
     </div>
@@ -130,10 +126,10 @@
           </div>
           <div class="form__field">
             <label for="card-link-input">Ссылка на изображение</label>
-            <input class="form__input" id="card-link-input" name="link" type="url" placeholder="https://..." aria-describedby="card-link-error" required />
+            <input class="form__input" id="card-link-input" name="link" type="url" pattern="https?://.+" data-error-message="Введите ссылку с http:// или https://." placeholder="https://..." aria-describedby="card-link-error" required />
             <span class="form__error" id="card-link-error" aria-live="polite"></span>
           </div>
-          <button class="form__submit" type="submit" disabled>Создать</button>
+          <button class="form__submit popup__button_disabled" type="submit" disabled>Создать</button>
         </form>
       </div>
     </div>
@@ -142,8 +138,7 @@
       <div class="popup__container popup__container_type_confirm" role="dialog" aria-modal="true" aria-labelledby="delete-popup-title">
         <button class="popup__close" type="button" data-close aria-label="Закрыть окно">×</button>
         <h2 class="popup__title" id="delete-popup-title">Вы уверены?</h2>
-        <p class="popup__description">Карточка будет удалена с сервера.</p>
-        <button class="form__submit" id="delete-confirm-button" type="button">Удалить</button>
+        <button class="form__submit" id="delete-confirm-button" type="button">Да</button>
       </div>
     </div>
 
@@ -152,16 +147,6 @@
         <button class="popup__close" type="button" data-close aria-label="Закрыть окно">×</button>
         <img class="popup__image" id="popup-image" alt="" />
         <p class="popup__image-caption" id="popup-image-caption"></p>
-      </div>
-    </div>
-
-    <div class="popup" id="card-info-popup" aria-hidden="true">
-      <div class="popup__container popup__container_type_info" role="dialog" aria-modal="true" aria-labelledby="card-info-title">
-        <button class="popup__close" type="button" data-close aria-label="Закрыть окно">×</button>
-        <h2 class="popup__title" id="card-info-title">Информация о карточке</h2>
-        <dl class="stats-list" id="card-info-list"></dl>
-        <h3 class="stats-section-title">Лайкнули:</h3>
-        <ul class="chips-list" id="card-likers-list"></ul>
       </div>
     </div>
 

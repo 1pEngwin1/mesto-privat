@@ -1,9 +1,13 @@
 const groupId = import.meta.env.VITE_MESTO_GROUP_ID?.trim();
 const token = import.meta.env.VITE_MESTO_TOKEN?.trim();
 
-const baseUrl = groupId
-  ? `https://mesto.nomoreparties.co/v1/${groupId}`
-  : '';
+const config = {
+  baseUrl: groupId ? `https://mesto.nomoreparties.co/v1/${groupId}` : '',
+  headers: {
+    authorization: token,
+    'Content-Type': 'application/json',
+  },
+};
 
 export const isApiConfigured = Boolean(groupId && token);
 
@@ -36,11 +40,10 @@ function request(path, options = {}) {
     return Promise.reject(new Error('API не настроен. Заполни VITE_MESTO_GROUP_ID и VITE_MESTO_TOKEN в .env.local.'));
   }
 
-  return fetch(`${baseUrl}${path}`, {
+  return fetch(`${config.baseUrl}${path}`, {
     ...options,
     headers: {
-      authorization: token,
-      'Content-Type': 'application/json',
+      ...config.headers,
       ...options.headers,
     },
   }).then(getResponseData);

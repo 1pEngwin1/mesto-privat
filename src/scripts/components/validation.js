@@ -22,30 +22,40 @@ function hideInputError(input, settings) {
   }
 }
 
-function updatePatternError(input) {
+function checkInputValidity(input, settings) {
   input.setCustomValidity('');
   if (input.validity.patternMismatch) {
     input.setCustomValidity(input.dataset.errorMessage || 'Проверьте формат поля.');
   }
+  if (input.validity.valid) hideInputError(input, settings);
+  else showInputError(input, settings);
+}
+
+function hasInvalidInput(form, settings) {
+  return [...form.querySelectorAll(settings.inputSelector)].some((input) => !input.validity.valid);
+}
+
+function disableSubmitButton(form, settings) {
+  const button = form.querySelector(settings.submitButtonSelector);
+  button.disabled = true;
+  button.classList.add(settings.inactiveButtonClass);
+}
+
+function enableSubmitButton(form, settings) {
+  const button = form.querySelector(settings.submitButtonSelector);
+  button.disabled = false;
+  button.classList.remove(settings.inactiveButtonClass);
 }
 
 function toggleButtonState(form, settings) {
   const inputs = [...form.querySelectorAll(settings.inputSelector)];
-  const button = form.querySelector(settings.submitButtonSelector);
   const unchanged = form.dataset.requireChange === 'true'
     && inputs.every((input) => input.value === input.defaultValue);
-  if (!button) return;
-  button.disabled = form.dataset.loading === 'true'
-    || inputs.some((input) => !input.validity.valid) || unchanged;
-  button.classList.toggle(settings.inactiveButtonClass, button.disabled);
-}
-
-export function setValidationInputValues(form, values, settings) {
-  form.querySelectorAll(settings.inputSelector).forEach((input) => {
-    input.value = values[input.name] ?? '';
-    input.defaultValue = input.value;
-  });
-  clearValidation(form, settings);
+  if (form.dataset.loading === 'true' || hasInvalidInput(form, settings) || unchanged) {
+    disableSubmitButton(form, settings);
+  } else {
+    enableSubmitButton(form, settings);
+  }
 }
 
 export function clearValidation(form, settings) {
@@ -53,34 +63,35 @@ export function clearValidation(form, settings) {
     input.setCustomValidity('');
     hideInputError(input, settings);
   });
-  toggleButtonState(form, settings);
+  disableSubmitButton(form, settings);
 }
 
-export function setSubmitLoading(form, loading, settings) {
+function setSubmitLoading(form, loading, settings) {
   form.dataset.loading = String(loading);
   toggleButtonState(form, settings);
 }
 
-export function enableValidation(settings) {
-  document.querySelectorAll(settings.formSelector).forEach((form) => {
-    form.querySelectorAll(settings.inputSelector).forEach((input) => {
-      input.addEventListener('input', () => {
-        updatePatternError(input);
-        if (input.validity.valid) hideInputError(input, settings);
-        else showInputError(input, settings);
-        toggleButtonState(form, settings);
-      });
-    });
-    form.addEventListener('submit', (event) => {
+function setEventListeners(form, settings) {
+  form.querySelectorAll(settings.inputSelector).forEach((input) => {
+    input.addEventListener('input', () => {
+      checkInputValidity(input, settings);
       toggleButtonState(form, settings);
-      if (form.querySelector(settings.submitButtonSelector).disabled) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-      }
-    }, true);
-    form.addEventListener('reset', () => {
-      window.setTimeout(() => clearValidation(form, settings), 0);
     });
-    toggleButtonState(form, settings);
   });
+  form.addEventListener('submit', (event) => {
+    toggleButtonState(form, settings);
+    if (form.querySelector(settings.submitButtonSelector).disabled) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+  form.addEventListener('reset', () => {
+    window.setTimeout(() => clearValidation(form, settings), 0);
+  });
+  toggleButtonState(form, settings);
+}
+
+export function enableValidation(settings) {
+  document.querySelectorAll(settings.formSelector).forEach((form) => setEventListeners(form, settings));
+  return { setSubmitLoading: (form, loading) => setSubmitLoading(form, loading, settings) };
 }

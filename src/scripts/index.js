@@ -1,3 +1,7 @@
+import '@fontsource/inter/400.css';
+import '@fontsource/inter/500.css';
+import '@fontsource/inter/700.css';
+import '@fontsource/inter/800.css';
 import '../styles.css';
 import avatarImage from '../images/avatar-cousteau.jpg';
 import { api, isApiConfigured } from './components/api.js';
@@ -6,11 +10,9 @@ import { closeModal, initModalListeners, openModal } from './components/modal.js
 import {
   clearValidation,
   enableValidation,
-  setSubmitLoading,
-  setValidationInputValues,
 } from './components/validation.js';
 
-const byId = (id) => document.getElementById(id);
+const byId = (id) => document.querySelector(`#${id}`);
 const refs = {
   cardsList: byId('cards-list'),
   statRowTemplate: byId('stat-row-template'),
@@ -24,9 +26,6 @@ const refs = {
   statsTrigger: byId('stats-trigger'),
   statsList: byId('stats-list'),
   popularCards: byId('popular-cards-list'),
-  cardInfoPopup: byId('card-info-popup'),
-  cardInfoList: byId('card-info-list'),
-  cardLikers: byId('card-likers-list'),
   imagePopup: byId('image-popup'),
   popupImage: byId('popup-image'),
   popupImageCaption: byId('popup-image-caption'),
@@ -51,9 +50,9 @@ const validationSettings = {
   errorSelector: '.form__error',
   inputErrorClass: 'form__input_type_error',
   errorVisibleClass: 'form__error_visible',
-  inactiveButtonClass: 'form__submit_disabled',
+  inactiveButtonClass: 'popup__button_disabled',
 };
-enableValidation(validationSettings);
+const { setSubmitLoading } = enableValidation(validationSettings);
 initModalListeners();
 
 let currentUser = null;
@@ -85,7 +84,6 @@ function makeCard(card) {
     onLike: handleLike,
     onDelete: openDeleteConfirmation,
     onImageClick: openImagePreview,
-    onInfoClick: openCardInfo,
   });
 }
 
@@ -105,12 +103,6 @@ function appendChip(list, text) {
   const chip = refs.statChipTemplate.content.firstElementChild.cloneNode(true);
   chip.textContent = text;
   list.append(chip);
-}
-
-function formatDate(value) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return 'Не указана';
-  return date.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
 }
 
 function renderStatistics(cards) {
@@ -150,21 +142,6 @@ async function handleStatsClick() {
   }
 }
 
-function openCardInfo(card) {
-  const likes = card.likes;
-  const rows = [
-    ['Описание:', card.name || 'Без названия'],
-    ['Дата создания:', formatDate(card.createdAt)],
-    ['Владелец:', card.owner?.name || 'Неизвестен'],
-    ['Количество лайков:', likes.length],
-  ];
-  refs.cardInfoList.replaceChildren(...rows.map(([label, value]) => appendStatRow(label, value)));
-  refs.cardLikers.replaceChildren();
-  if (!likes.length) appendChip(refs.cardLikers, 'Пока никто');
-  likes.forEach((person) => appendChip(refs.cardLikers, person.name || 'Пользователь'));
-  openModal(refs.cardInfoPopup);
-}
-
 function openImagePreview(card) {
   refs.popupImage.src = card.link;
   refs.popupImage.alt = card.name || 'Фотография места';
@@ -194,7 +171,7 @@ function openDeleteConfirmation(card, element) {
 async function runWithButtonState(button, loadingText, action) {
   const originalText = button.textContent;
   button.textContent = loadingText;
-  if (button.form) setSubmitLoading(button.form, true, validationSettings);
+  if (button.form) setSubmitLoading(button.form, true);
   else button.disabled = true;
   try {
     await action();
@@ -202,7 +179,7 @@ async function runWithButtonState(button, loadingText, action) {
     showToast(error.message || 'Не удалось выполнить действие. Попробуй ещё раз.');
   } finally {
     button.textContent = originalText;
-    if (button.form) setSubmitLoading(button.form, false, validationSettings);
+    if (button.form) setSubmitLoading(button.form, false);
     else button.disabled = false;
   }
 }
@@ -222,13 +199,22 @@ function finishForm(form, popup, message) {
   showToast(message);
 }
 
-attachForm(refs.profileForm, 'Сохранение...', async (formData, form) => {
+function fillProfileForm(user) {
+  const { name, about } = refs.profileForm.elements;
+  name.value = user.name;
+  name.defaultValue = user.name;
+  about.value = user.about;
+  about.defaultValue = user.about;
+  clearValidation(refs.profileForm, validationSettings);
+}
+
+attachForm(refs.profileForm, 'Сохранение...', async (formData) => {
   const updatedUser = await api.updateProfile({
     name: String(formData.get('name')).trim(),
     about: String(formData.get('about')).trim(),
   });
   updateProfileView(updatedUser);
-  setValidationInputValues(form, updatedUser, validationSettings);
+  fillProfileForm(updatedUser);
   closeModal(refs.profilePopup);
   showToast('Профиль обновлён.');
 });
@@ -264,8 +250,7 @@ refs.deleteConfirmButton.addEventListener('click', () => {
 
 refs.statsTrigger.addEventListener('click', () => { void handleStatsClick(); });
 refs.profileEditButton.addEventListener('click', () => {
-  const form = refs.profileForm;
-  setValidationInputValues(form, currentUser || {}, validationSettings);
+  fillProfileForm(currentUser || { name: '', about: '' });
   openModal(refs.profilePopup);
 });
 refs.avatarEditButton.addEventListener('click', () => {
@@ -288,9 +273,9 @@ async function initialize() {
     return;
   }
   try {
-    const user = await api.getUserInfo();
+    const [cards, user] = await Promise.all([api.getCards(), api.getUserInfo()]);
     updateProfileView(user);
-    renderCards(await api.getCards());
+    renderCards(cards);
   } catch (error) {
     updateEmptyState();
     showToast(`Не удалось загрузить данные API: ${error.message}`);

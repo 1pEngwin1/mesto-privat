@@ -11,13 +11,12 @@ export function updateCardLikeState(cardElement, cardData, userId) {
   button.classList.toggle('card__like-button_is-active', isLiked);
 }
 
-export function createCardElement(cardData, { userId, onLike, onDelete, onImageClick, onInfoClick }) {
+export function createCardElement(cardData, { userId, onLike, onDelete, onImageClick }) {
   const cardElement = cardTemplate.content.firstElementChild.cloneNode(true);
   const image = cardElement.querySelector('.card__image');
   const title = cardElement.querySelector('.card__title');
   const likeButton = cardElement.querySelector('.card__like-button');
   const deleteButton = cardElement.querySelector('.card__delete-button');
-  const infoButton = cardElement.querySelector('.card__info-button');
   let currentCard = cardData;
 
   image.alt = cardData.name;
@@ -44,7 +43,6 @@ export function createCardElement(cardData, { userId, onLike, onDelete, onImageC
     }
   });
   image.addEventListener('click', () => onImageClick(currentCard));
-  infoButton.addEventListener('click', () => onInfoClick(currentCard));
 
   return cardElement;
 }
