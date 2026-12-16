@@ -5,7 +5,7 @@ import '@fontsource/inter/800.css';
 import '../styles.css';
 import avatarImage from '../images/avatar-cousteau.jpg';
 import { api, isApiConfigured } from './components/api.js';
-import { createCardElement } from './components/card.js';
+import { createCardElement, removeCardElement, updateCardLikeState } from './components/card.js';
 import { closeModal, initModalListeners, openModal } from './components/modal.js';
 import {
   clearValidation,
@@ -79,11 +79,17 @@ function updateEmptyState() {
 }
 
 function makeCard(card) {
+  let currentCard = card;
   return createCardElement(card, {
     userId: currentUser?._id,
-    onLike: handleLike,
-    onDelete: openDeleteConfirmation,
-    onImageClick: openImagePreview,
+    onLike: (button) => Promise.try(handleLike, currentCard, button)
+      .then((updatedCard) => {
+        currentCard = updatedCard;
+        updateCardLikeState(button, currentCard, currentUser?._id);
+      })
+      .catch((error) => showToast(`Не удалось обновить лайк: ${error.message}`)),
+    onDelete: (element) => openDeleteConfirmation(currentCard, element),
+    onImageClick: () => openImagePreview(currentCard),
   });
 }
 
@@ -149,15 +155,11 @@ function openImagePreview(card) {
   openModal(refs.imagePopup);
 }
 
-async function handleLike(card, element) {
-  const button = element.querySelector('.card__like-button');
+async function handleLike(card, button) {
   const wasLiked = card.likes.some((person) => person._id === currentUser?._id);
   button.disabled = true;
   try {
-    const updatedCard = await api.changeLikeCardStatus(card._id, wasLiked);
-    return updatedCard;
-  } catch (error) {
-    showToast(`Не удалось обновить лайк: ${error.message}`);
+    return await api.changeLikeCardStatus(card._id, wasLiked);
   } finally {
     button.disabled = false;
   }
@@ -240,7 +242,7 @@ refs.deleteConfirmButton.addEventListener('click', () => {
   const { card, element } = pendingDelete;
   void runWithButtonState(refs.deleteConfirmButton, 'Удаление...', async () => {
     await api.deleteCard(card._id);
-    element.remove();
+    removeCardElement(element);
     pendingDelete = null;
     updateEmptyState();
     closeModal(refs.deletePopup);

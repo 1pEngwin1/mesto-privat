@@ -1,7 +1,6 @@
 const cardTemplate = document.querySelector('#card-template');
 
-export function updateCardLikeState(cardElement, cardData, userId) {
-  const button = cardElement.querySelector('.card__like-button');
+export function updateCardLikeState(button, cardData, userId) {
   const count = button.querySelector('.card__like-count');
   const isLiked = cardData.likes.some((like) => like._id === userId);
 
@@ -11,13 +10,16 @@ export function updateCardLikeState(cardElement, cardData, userId) {
   button.classList.toggle('card__like-button_is-active', isLiked);
 }
 
+export function removeCardElement(cardElement) {
+  cardElement.remove();
+}
+
 export function createCardElement(cardData, { userId, onLike, onDelete, onImageClick }) {
   const cardElement = cardTemplate.content.firstElementChild.cloneNode(true);
   const image = cardElement.querySelector('.card__image');
   const title = cardElement.querySelector('.card__title');
   const likeButton = cardElement.querySelector('.card__like-button');
   const deleteButton = cardElement.querySelector('.card__delete-button');
-  let currentCard = cardData;
 
   image.alt = cardData.name;
   image.addEventListener('error', () => {
@@ -27,22 +29,16 @@ export function createCardElement(cardData, { userId, onLike, onDelete, onImageC
   image.src = cardData.link;
 
   title.textContent = cardData.name;
-  updateCardLikeState(cardElement, cardData, userId);
+  updateCardLikeState(likeButton, cardData, userId);
 
   if (cardData.owner._id !== userId) {
     deleteButton.remove();
   } else {
-    deleteButton.addEventListener('click', () => onDelete(currentCard, cardElement));
+    deleteButton.addEventListener('click', () => onDelete(cardElement));
   }
 
-  likeButton.addEventListener('click', async () => {
-    const updatedCard = await onLike(currentCard, cardElement);
-    if (updatedCard) {
-      currentCard = updatedCard;
-      updateCardLikeState(cardElement, currentCard, userId);
-    }
-  });
-  image.addEventListener('click', () => onImageClick(currentCard));
+  likeButton.addEventListener('click', () => onLike(likeButton));
+  image.addEventListener('click', () => onImageClick());
 
   return cardElement;
 }
